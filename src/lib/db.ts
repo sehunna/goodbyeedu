@@ -1,6 +1,7 @@
 import sqlite3 from 'sqlite3';
 import { open, Database } from 'sqlite';
 import path from 'path';
+import fs from 'fs';
 
 let db: Database | null = null;
 
@@ -9,8 +10,10 @@ export async function getDb() {
     return db;
   }
   
-  // 데이터베이스 파일은 프로젝트 루트의 database.db 에 저장됩니다.
-  const dbPath = path.join(process.cwd(), 'database.db');
+  // 데이터베이스 파일 경로는 환경 변수를 참조하거나 기본값을 사용합니다.
+  const dbPath = path.isAbsolute(process.env.DATABASE_PATH || '') 
+    ? (process.env.DATABASE_PATH as string)
+    : path.join(process.cwd(), process.env.DATABASE_PATH || 'database.db');
   
   db = await open({
     filename: dbPath,
@@ -105,55 +108,35 @@ export async function getDb() {
   // 임직원 시드 데이터 삽입
   const employeesCount = await db.get<{ count: number }>('SELECT COUNT(*) as count FROM employees');
   if (employeesCount && employeesCount.count === 0) {
-    const employeeData = [
-      ['김부수', '6381'],
-      ['정두원', '6377'],
-      ['김민정', '6378'],
-      ['동정견', '6379'],
-      ['김현수', '6031'],
-      ['김규원', '6029'],
-      ['배시훈', '6030'],
-      ['박주영', '6380'],
-      ['황한규', '5182'],
-      ['장인식', '5183'],
-      ['임헌철', '5185'],
-      ['권상엽', '5187'],
-      ['김심완', '5186'],
-      ['김세윤', '5184'],
-      ['안진호', '5188'],
-      ['이금선', '5174'],
-      ['오동호', '5177'],
-      ['최원길', '5175'],
-      ['박구리', '5180'],
-      ['강민석', '5178'],
-      ['이지영', '5176'],
-      ['정광조', '5181'],
-      ['박우범', '5877'],
-      ['김현숙', '5878'],
-      ['정봉석', '5881'],
-      ['최종호', '5879'],
-      ['권종원', '5885'],
-      ['신연화', '5876'],
-      ['원진혁', '5884'],
-      ['나세훈', '6690'],
-      ['지민규', '6691'],
-      ['이정훈', '6692'],
-      ['허신호', '6256'],
-      ['김길식', '6257'],
-      ['박지광', '6258'],
-      ['지영훈', '5179'],
-      ['서지훈', '6255'],
-      ['이윤훈', '6254'],
-      ['나수영', '6253'],
-      ['조원배', '5887'],
-      ['유민석', '5883']
-    ];
-
-    const stmt = await db.prepare('INSERT OR IGNORE INTO employees (name, phone_suffix) VALUES (?, ?)');
-    for (const [empName, empPhone] of employeeData) {
-      await stmt.run(empName, empPhone);
+    let employeeData: [string, string][] = [];
+    const employeesJsonPath = path.join(process.cwd(), 'employees.json');
+    const employeesExamplePath = path.join(process.cwd(), 'employees.example.json');
+    
+    if (fs.existsSync(employeesJsonPath)) {
+      try {
+        const raw = fs.readFileSync(employeesJsonPath, 'utf8');
+        employeeData = JSON.parse(raw);
+      } catch (err) {
+        console.error('Failed to read or parse employees.json:', err);
+      }
+    } else if (fs.existsSync(employeesExamplePath)) {
+      try {
+        const raw = fs.readFileSync(employeesExamplePath, 'utf8');
+        employeeData = JSON.parse(raw);
+        console.log('Seeded database using employees.example.json');
+      } catch (err) {
+        console.error('Failed to read or parse employees.example.json:', err);
+      }
     }
-    await stmt.finalize();
+
+    if (employeeData.length > 0) {
+      const stmt = await db.prepare('INSERT OR IGNORE INTO employees (name, phone_suffix) VALUES (?, ?)');
+      for (const [empName, empPhone] of employeeData) {
+        await stmt.run(empName, empPhone);
+      }
+      await stmt.finalize();
+      console.log(`Successfully seeded ${employeeData.length} employees.`);
+    }
   }
 
   // 초기 시드 데이터 삽입 (교육 일정이 없을 때만)

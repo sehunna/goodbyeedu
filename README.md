@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🏫 성동구청 필수교육 수료증 수합 자동화 시스템
 
-## Getting Started
+본 시스템은 성동구청 정보통신과 필수교육 수료증 수합 업무의 효율성을 향상하기 위해 개발된 내부 행정 전용 자동화 웹 서비스입니다. 
+직원들의 편리한 수료증 제출 기능 및 서무 담당자를 위한 부서 선택, 통계 대조(제출/미제출자 확인), 일괄 다운로드(ZIP) 기능을 지원합니다.
 
-First, run the development server:
+---
 
+## 🛠️ 설치 및 실행 방법
+
+### 1. 패키지 의존성 설치
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. 환경 변수 설정
+프로젝트 루트 폴더에 `.env` 파일을 생성하고 다음 환경 변수를 기입합니다 (상세 설정은 `.env.example`을 참고하세요).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```env
+# 포트 설정
+PORT=3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# SQLite 로컬 데이터베이스 경로 (기본값: database.db)
+DATABASE_PATH=database.db
+```
 
-## Learn More
+### 3. 직원 명단 데이터 정의
+개인정보 보호를 위해 실제 직원 명단은 Git 추적 대상에서 제외되어 있습니다. 
+로컬 서버 구동 전 아래 절차를 수행해 주시기 바랍니다:
+1. 프로젝트 루트에 **`employees.json`** 파일을 생성합니다.
+2. `employees.example.json` 파일의 형식에 따라 실제 직원의 성명과 전화번호 뒷자리(4자리)를 배열 구조로 기입해 저장합니다.
+3. 데이터베이스는 서버 최초 구동 시 `employees.json` 파일에서 직원 명단을 안전하게 로드하여 테이블에 자동 시딩(Seeding)합니다.
+*(만약 `employees.json` 파일이 없을 경우 `employees.example.json`의 가짜 샘플 데이터를 기반으로 구동됩니다.)*
 
-To learn more about Next.js, take a look at the following resources:
+### 4. 로컬 개발 서버 실행
+```bash
+npm run dev
+```
+서버 실행 후 브라우저에서 아래 주소로 접근 가능합니다.
+* **직원 제출 페이지**: `http://localhost:3000`
+* **서무 관리 대시보드**: `http://localhost:3000/admin`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 🏗️ 데이터베이스 마이그레이션 메커니즘
+- 로컬 SQLite 데이터베이스 파일(`database.db`) 및 제출된 파일 폴더(`/uploads/`)는 `.gitignore`에 등록되어 외부 저장소로 유출되지 않습니다.
+- DB 컬럼 추가(직급, 이메일) 및 제약 조건의 변경이 발생하더라도, 서버 구동 시 내부 마이그레이션 로직([src/lib/db.ts](src/lib/db.ts))이 작동하여 기존의 데이터를 보존한 채 스키마를 최신 상태로 유지(백업 테이블 생성 -> 신규 테이블 이전 -> 삭제)합니다.
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 🔒 보안 수칙 및 개발 가이드
+1. **개인정보 유출 금지**: 실제 직원 명단(`employees.json`), 데이터베이스 파일(`*.db`), 제출된 수료증 파일(`/uploads/`), 로컬 설정값(`.env`)은 저장소에 절대 Push하지 않아야 합니다. (.gitignore 규칙을 유지하십시오.)
+2. **보안 필터링**: 파일 위변조 차단을 위해 Magic Bytes 검증을 수행하고, Path Traversal을 방지하기 위해 파일명을 난독화(UUID)하며, XSS 방지를 위해 사용자 입력을 정제하고 있습니다. 소스코드 수정 시 이 보안 원칙을 훼손하지 않도록 주의해 주세요.

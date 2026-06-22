@@ -30,8 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -43,4 +44,18 @@ next-env.d.ts
 # local database and uploads
 /database.db
 /uploads/
+*.db
 
+# backup and result directories
+/backup/
+/result/
+
+# personal information & document files (prevent leaking excel/csv/pdf/hwpx)
+*.xlsx
+*.csv
+*.pdf
+*.hwpx
+
+# employee list json (prevent leaking real personal info)
+/employees.json
+!employees.example.json

@@ -8,6 +8,7 @@
 1. [1️⃣ 1차 기본 시스템 개발 설계](#1️⃣-1차-기본-시스템-개발-설계안)
 2. [2️⃣ 2차 고도화 설계](#2️⃣-2차-고도화-교육-활성화-제어-부서-선택-및-직원-crud-제출미제출-탭-분리-설계안)
 3. [3️⃣ 3차 고도화 설계](#3️⃣-3차-고도화-직원-테이블-스키마-고도화-직급-이메일-추가-및-전화번호-nullable-설계안)
+4. [4️⃣ 4차 보안 점검 및 GitHub 배포 세팅](#4️⃣-4차-보안-점검-및-github-배포-세팅-설계안)
 
 ---
 
@@ -134,3 +135,40 @@
   - 정보 수정 모달 오픈 시 기존 직원의 `rank`와 `email` 값을 상태값에 바인딩.
 - **직원 등록/수정 API 전송 데이터 변경**: `handleAddEmployee` 및 `handleEditEmployee` 함수에서 API 호출 시 `rank`, `email`을 함께 전송하도록 변경.
 - **직원 목록 테이블 표시 필드 추가**: 테이블 헤더에 "직급", "이메일" 컬럼 추가 및 직원 정보 행에 `emp.rank` 및 `emp.email` 정보를 표시 (비어있는 경우 `-` 또는 공백 표시).
+
+---
+
+## 4️⃣ 4차: 보안 점검 및 GitHub 배포 세팅 설계안
+
+본 설계안은 프로젝트를 GitHub 원격 저장소에 배포하기 전, 민감 정보(API 키, 개인정보 등) 및 로컬 파일의 유출을 방지하기 위한 보안 조치와 배포 세팅을 진행하기 위한 설계안입니다.
+
+### Proposed Changes
+
+#### 1. 환경 변수 및 임직원 개인정보 파일 분리
+- **`employees.json` [NEW] [GIT-IGNORED]**:
+  - 기존 `src/lib/db.ts` 내에 하드코딩되어 있던 실제 직원 41명의 성명 및 전화번호 뒷자리 리스트를 분리하여 저장하는 로컬 JSON 파일.
+  - 해당 파일은 민감 정보가 포함되므로 `.gitignore`를 통해 Git 추적 대상에서 철저히 제외합니다.
+- **`employees.example.json` [NEW]**:
+  - 타 PC 이전 및 배포 시 프로젝트 정상 동작 여부를 확인하기 위해 가상의 샘플 데이터(예: 홍길동, 성춘향 등)가 포함된 템플릿용 JSON 파일.
+- **`.env.example` [NEW]**:
+  - 프로젝트 구동에 필요한 환경 변수의 예시 템플릿 제공 (`PORT`, `NODE_ENV`, `DATABASE_PATH`).
+- **`src/lib/db.ts` 수정**:
+  - 데이터베이스 파일 경로 설정 시 `process.env.DATABASE_PATH || 'database.db'`를 참조하도록 변경.
+  - 초기 시드 데이터 삽입 시 하드코딩된 리스트 대신 로컬 `employees.json` 파일을 우선 로드하여 데이터베이스에 삽입하며, 해당 파일이 없을 경우 `employees.example.json`을 대체 참조하여 작동하도록 수정합니다.
+
+#### 2. `.gitignore` 보안 강화 ([.gitignore](file:///c:/project/goodbyeedu/.gitignore)) [MODIFY]
+- 로컬 데이터, 백업, 수합 파일 및 개인정보 목록이 실수로 Git에 올라가지 않도록 예외 처리를 확장합니다.
+  - 제외 대상 추가: `/uploads/`, `*.db`, `/backup/`, `/result/`, `*.xlsx`, `*.csv`, `*.pdf`, `*.hwpx`, `/employees.json`, `.env`
+  - `.env.example` 및 `employees.example.json` 파일은 Git에서 추적될 수 있도록 `.gitignore`에 예외 처리(`!.env.example`, `!employees.example.json`)를 명시적으로 기입합니다.
+
+#### 3. 설명서 최적화 ([README.md](file:///c:/project/goodbyeedu/README.md)) [MODIFY]
+- 불필요한 Next.js 기본 보일러플레이트 설명을 제거하고, 다음 항목들만 명확히 정리합니다:
+  - **설치 및 실행 방법** (의존성 설치, 로컬 서버 구동)
+  - **필요한 환경 변수 설명 및 포트 설정**
+  - **데이터베이스 및 마이그레이션 메커니즘**
+  - **보안 수칙 및 로컬 환경 주의 사항**
+
+#### 4. 배포 및 최종 무결성 검증
+- 모든 수정 코드가 TypeScript/Next.js 빌드를 성공적으로 마쳤는지 CLI 단에서 `npm run build`로 최종 빌드 테스트를 검증합니다.
+- GitHub 원격 저장소 설정 확인 후 커밋 및 푸시를 실행하고, Git 추적 파일 목록(`git ls-files`)을 직접 덤프하여 민감한 엑셀, PDF, DB 파일 등이 업로드 목록에 절대 누락되지 않았는지 2차 검증을 마칩니다.
+
