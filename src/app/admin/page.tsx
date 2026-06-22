@@ -88,6 +88,8 @@ interface Employee {
   name: string;
   phone_suffix: string;
   department: string;
+  rank?: string;
+  email?: string;
 }
 
 export default function AdminDashboard() {
@@ -123,9 +125,13 @@ export default function AdminDashboard() {
   const [loadingEmployees, setLoadingEmployees] = useState<boolean>(false);
   const [newEmpName, setNewEmpName] = useState<string>('');
   const [newEmpPhone, setNewEmpPhone] = useState<string>('');
+  const [newEmpRank, setNewEmpRank] = useState<string>('');
+  const [newEmpEmail, setNewEmpEmail] = useState<string>('');
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
   const [editEmpName, setEditEmpName] = useState<string>('');
   const [editEmpPhone, setEditEmpPhone] = useState<string>('');
+  const [editEmpRank, setEditEmpRank] = useState<string>('');
+  const [editEmpEmail, setEditEmpEmail] = useState<string>('');
   const [empSearchQuery, setEmpSearchQuery] = useState<string>('');
   const [currentEmpPage, setCurrentEmpPage] = useState<number>(1);
 
@@ -227,11 +233,12 @@ export default function AdminDashboard() {
   // 직원 추가 처리
   const handleAddEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEmpName.trim() || !newEmpPhone.trim()) {
-      showAlert('error', '이름과 전화번호 뒷자리를 모두 입력해주세요.');
+    if (!newEmpName.trim()) {
+      showAlert('error', '이름을 입력해주세요.');
       return;
     }
-    if (!/^\d{4}$/.test(newEmpPhone.trim())) {
+    const phoneVal = newEmpPhone.trim();
+    if (phoneVal !== '' && !/^\d{4}$/.test(phoneVal)) {
       showAlert('error', '전화번호 뒷자리는 숫자 4자리여야 합니다.');
       return;
     }
@@ -242,8 +249,10 @@ export default function AdminDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newEmpName.trim(),
-          phoneSuffix: newEmpPhone.trim(),
-          department: selectedDept
+          phoneSuffix: phoneVal || null,
+          department: selectedDept,
+          rank: newEmpRank.trim() || null,
+          email: newEmpEmail.trim() || null
         }),
       });
 
@@ -252,6 +261,8 @@ export default function AdminDashboard() {
         showAlert('success', '직원이 등록되었습니다.');
         setNewEmpName('');
         setNewEmpPhone('');
+        setNewEmpRank('');
+        setNewEmpEmail('');
         await loadEmployees(selectedDept);
       } else {
         showAlert('error', data.error || '직원 추가 실패');
@@ -266,11 +277,12 @@ export default function AdminDashboard() {
   const handleEditEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingEmp) return;
-    if (!editEmpName.trim() || !editEmpPhone.trim()) {
-      showAlert('error', '이름과 전화번호 뒷자리를 입력해 주세요.');
+    if (!editEmpName.trim()) {
+      showAlert('error', '이름을 입력해 주세요.');
       return;
     }
-    if (!/^\d{4}$/.test(editEmpPhone.trim())) {
+    const phoneVal = editEmpPhone.trim();
+    if (phoneVal !== '' && !/^\d{4}$/.test(phoneVal)) {
       showAlert('error', '전화번호 뒷자리는 숫자 4자리여야 합니다.');
       return;
     }
@@ -282,8 +294,10 @@ export default function AdminDashboard() {
         body: JSON.stringify({
           id: editingEmp.id,
           name: editEmpName.trim(),
-          phoneSuffix: editEmpPhone.trim(),
-          department: selectedDept
+          phoneSuffix: phoneVal || null,
+          department: selectedDept,
+          rank: editEmpRank.trim() || null,
+          email: editEmpEmail.trim() || null
         }),
       });
 
@@ -293,6 +307,8 @@ export default function AdminDashboard() {
         setEditingEmp(null);
         setEditEmpName('');
         setEditEmpPhone('');
+        setEditEmpRank('');
+        setEditEmpEmail('');
         await loadEmployees(selectedDept);
       } else {
         showAlert('error', data.error || '직원 수정 실패');
@@ -1187,6 +1203,8 @@ export default function AdminDashboard() {
                   setEditingEmp(null);
                   setNewEmpName('');
                   setNewEmpPhone('');
+                  setNewEmpRank('');
+                  setNewEmpEmail('');
                 }}
                 className="p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
               >
@@ -1195,7 +1213,7 @@ export default function AdminDashboard() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
-              {/* 왼쪽: 직원 등록 / 수정 폼 */}
+               {/* ① 왼쪽: 직원 등록 / 수정 폼 */}
               <div className="md:col-span-2 bg-slate-50 dark:bg-slate-900/40 p-4 rounded-2xl border border-slate-200/30 dark:border-slate-800/30 h-fit">
                 <h4 className="text-xs font-bold text-slate-400 uppercase mb-3">
                   {editingEmp ? '직원 정보 수정' : '신규 직원 등록'}
@@ -1214,13 +1232,33 @@ export default function AdminDashboard() {
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 mb-1">전화번호 뒷자리 (4자리)</label>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">직급 (선택)</label>
+                      <input
+                        type="text"
+                        placeholder="예: 주무관, 팀장"
+                        value={editEmpRank}
+                        onChange={(e) => setEditEmpRank(e.target.value)}
+                        className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 py-2 px-3 text-xs text-slate-800 dark:text-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">전화번호 뒷자리 (4자리, 선택)</label>
                       <input
                         type="text"
                         maxLength={4}
+                        placeholder="예: 1234"
                         value={editEmpPhone}
                         onChange={(e) => setEditEmpPhone(e.target.value)}
-                        required
+                        className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 py-2 px-3 text-xs text-slate-800 dark:text-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">이메일 (선택)</label>
+                      <input
+                        type="email"
+                        placeholder="예: gildong@sd.go.kr"
+                        value={editEmpEmail}
+                        onChange={(e) => setEditEmpEmail(e.target.value)}
                         className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 py-2 px-3 text-xs text-slate-800 dark:text-slate-200"
                       />
                     </div>
@@ -1231,6 +1269,8 @@ export default function AdminDashboard() {
                           setEditingEmp(null);
                           setEditEmpName('');
                           setEditEmpPhone('');
+                          setEditEmpRank('');
+                          setEditEmpEmail('');
                         }}
                         className="flex-1 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 py-2 rounded-xl text-xs font-bold cursor-pointer"
                       >
@@ -1258,14 +1298,33 @@ export default function AdminDashboard() {
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 mb-1">전화번호 뒷자리 (4자리)</label>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">직급 (선택)</label>
+                      <input
+                        type="text"
+                        placeholder="예: 주무관, 팀장"
+                        value={newEmpRank}
+                        onChange={(e) => setNewEmpRank(e.target.value)}
+                        className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 py-2 px-3 text-xs text-slate-800 dark:text-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">전화번호 뒷자리 (4자리, 선택)</label>
                       <input
                         type="text"
                         placeholder="예: 1234"
                         maxLength={4}
                         value={newEmpPhone}
                         onChange={(e) => setNewEmpPhone(e.target.value)}
-                        required
+                        className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 py-2 px-3 text-xs text-slate-800 dark:text-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 mb-1">이메일 (선택)</label>
+                      <input
+                        type="email"
+                        placeholder="예: gildong@sd.go.kr"
+                        value={newEmpEmail}
+                        onChange={(e) => setNewEmpEmail(e.target.value)}
                         className="w-full rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 py-2 px-3 text-xs text-slate-800 dark:text-slate-200"
                       />
                     </div>
@@ -1319,7 +1378,9 @@ export default function AdminDashboard() {
                         <thead>
                           <tr className="bg-slate-50 dark:bg-slate-900 text-slate-400 font-bold border-b border-slate-200/30 dark:border-slate-800/30">
                             <th className="py-2.5 px-3">이름</th>
+                            <th className="py-2.5 px-3">직급</th>
                             <th className="py-2.5 px-3">전화번호 뒷자리</th>
+                            <th className="py-2.5 px-3">이메일</th>
                             <th className="py-2.5 px-3 text-right">관리</th>
                           </tr>
                         </thead>
@@ -1327,13 +1388,17 @@ export default function AdminDashboard() {
                           {displayedDeptEmployees.map((emp) => (
                             <tr key={emp.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/10">
                               <td className="py-2.5 px-3 font-semibold text-slate-800 dark:text-slate-150">{emp.name}</td>
-                              <td className="py-2.5 px-3 font-mono">{emp.phone_suffix}</td>
+                              <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">{emp.rank || '-'}</td>
+                              <td className="py-2.5 px-3 font-mono">{emp.phone_suffix || '-'}</td>
+                              <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400 max-w-[120px] truncate" title={emp.email}>{emp.email || '-'}</td>
                               <td className="py-2.5 px-3 text-right flex gap-1 justify-end">
                                 <button
                                   onClick={() => {
                                     setEditingEmp(emp);
                                     setEditEmpName(emp.name);
-                                    setEditEmpPhone(emp.phone_suffix);
+                                    setEditEmpPhone(emp.phone_suffix || '');
+                                    setEditEmpRank(emp.rank || '');
+                                    setEditEmpEmail(emp.email || '');
                                   }}
                                   className="p-1 text-slate-400 hover:text-brand-primary hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
                                   title="수정"

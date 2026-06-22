@@ -49,8 +49,10 @@ export async function getDb() {
     CREATE TABLE IF NOT EXISTS employees (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
-      phone_suffix TEXT NOT NULL UNIQUE,
-      department TEXT DEFAULT '정보통신과'
+      phone_suffix TEXT UNIQUE,
+      department TEXT DEFAULT '정보통신과',
+      rank TEXT,
+      email TEXT
     );
   `);
 
@@ -59,6 +61,45 @@ export async function getDb() {
     await db.exec('ALTER TABLE educations ADD COLUMN active INTEGER DEFAULT 1');
   } catch (e) {
     // 컬럼이 이미 존재하면 무시
+  }
+
+  // employees 테이블 마이그레이션 (rank 또는 email 컬럼 추가 및 phone_suffix NOT NULL 제약조건 제거)
+  try {
+    const tableInfo = await db.all<{ name: string; notnull: number }[]>("PRAGMA table_info(employees)");
+    const hasRank = tableInfo.some(col => col.name === 'rank');
+    const hasEmail = tableInfo.some(col => col.name === 'email');
+    const phoneSuffixCol = tableInfo.find(col => col.name === 'phone_suffix');
+    const isPhoneSuffixNotNull = phoneSuffixCol ? phoneSuffixCol.notnull === 1 : false;
+
+    if (!hasRank || !hasEmail || isPhoneSuffixNotNull) {
+      console.log('Migrating employees table schema...');
+      // 1. 임시 테이블로 백업
+      await db.exec('ALTER TABLE employees RENAME TO employees_old');
+      
+      // 2. 새 구조로 테이블 생성
+      await db.exec(`
+        CREATE TABLE employees (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          phone_suffix TEXT UNIQUE,
+          department TEXT DEFAULT '정보통신과',
+          rank TEXT,
+          email TEXT
+        );
+      `);
+      
+      // 3. 기존 데이터 이전 (존재하는 컬럼만 복사)
+      await db.exec(`
+        INSERT INTO employees (id, name, phone_suffix, department)
+        SELECT id, name, phone_suffix, department FROM employees_old;
+      `);
+      
+      // 4. 임시 백업 테이블 삭제
+      await db.exec('DROP TABLE employees_old');
+      console.log('employees table migration completed successfully.');
+    }
+  } catch (err) {
+    console.error('Migration error for employees table:', err);
   }
 
   // 임직원 시드 데이터 삽입

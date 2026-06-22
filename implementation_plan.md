@@ -1,75 +1,83 @@
-# [기능 고도화] 교육 활성/비활성화, 부서 선택, 직원 목록 관리 및 제출/미제출 탭 분리 설계안
+# [기능 고도화] 직원 테이블 스키마 고도화 (직급, 이메일 추가 및 전화번호 선택사항 적용)
 
-본 문서는 대민 제출 페이지의 필수교육 활성화 제어, 서무 대시보드 내 부서 선택 및 직원 데이터 관리(CRUD) 기능, 교육 일정 선택 시 연동되는 하단 제출/미제출 목록 조회 기능 개발을 위한 설계안입니다.
+본 문서는 직원(`employees`) 테이블에 `직급(rank)` 및 `이메일(email)` 컬럼을 추가하고, `전화번호 뒷자리(phone_suffix)`의 `NOT NULL` 제약조건을 제거하여 관리자 페이지에서 전화번호를 공백으로 저장 시 `NULL`로 처리할 수 있도록 개발하기 위한 설계안입니다.
+
+---
+
+## User Review Required
+
+> [!IMPORTANT]
+> **SQLite 컬럼 속성 변경 (NOT NULL 제거)**:
+> SQLite는 기존 컬럼의 제약조건(예: `NOT NULL` 제거)을 `ALTER TABLE`만으로 직접 변경할 수 없습니다. 따라서 안전하게 데이터를 마이그레이션하기 위해 **기존 테이블 임시 백업 -> 새 구조 테이블 생성 -> 데이터 복사 및 이전 테이블 삭제** 프로세스를 데이터베이스 초기화 시점에 안전하게 자동으로 수행하도록 설계했습니다. 기존 데이터는 완벽히 보존됩니다.
 
 ---
 
 ## Proposed Changes
 
-### 1. 데이터베이스 스키마 및 초기 세팅
+### 1. 데이터베이스 스키마 및 마이그레이션
 
 #### [MODIFY] [db.ts (src/lib/db.ts)](file:///c:/project/goodbyeedu/src/lib/db.ts)
-- **`educations` 테이블**:
-  - `active` INTEGER 컬럼 추가 (기본값 1: 활성, 0: 비활성).
-  - 기존 데이터베이스에도 컬럼이 추가되도록 `ALTER TABLE educations ADD COLUMN active INTEGER DEFAULT 1;` 구문을 실행하는 예외 처리 구동 로직을 추가합니다.
+- **`employees` 테이블 스키마 변경**:
+  - `phone_suffix TEXT UNIQUE` (기존 `NOT NULL UNIQUE`에서 `NOT NULL` 제거)
+  - `rank TEXT` (직급 컬럼 추가)
+  - `email TEXT` (이메일 컬럼 추가)
+- **자동 마이그레이션 로직 추가**:
+  - 데이터베이스 초기화 시점에 `PRAGMA table_info(employees)`를 사용하여 `employees` 테이블에 `rank` 또는 `email` 컬럼이 없거나 `phone_suffix`에 `notnull` 제약조건이 걸려있는지 확인합니다.
+  - 마이그레이션이 필요한 경우:
+    1. 기존 테이블을 `employees_old`로 이름 변경.
+    2. 새로운 스키마 규격으로 `employees` 테이블 생성.
+    3. 기존 데이터를 복사 (`INSERT INTO employees ... SELECT ...`).
+    4. `employees_old` 임시 테이블 삭제.
 
 ---
 
-### 2. 백엔드 API 기능 신설 및 수정
+### 2. 백엔드 API 기능 수정
 
-#### [MODIFY] [educations API (api/educations/route.ts)](file:///c:/project/goodbyeedu/src/app/api/educations/route.ts)
-- `GET`: `activeOnly=true` 쿼리 파라미터 수신 시 `active = 1`인 교육들만 필터링하여 응답합니다. (직원 제출 페이지에서 사용)
-- `POST`/`PUT`: `active` 플래그 값을 추가적으로 바인딩하여 데이터베이스에 저장합니다.
-
-#### [MODIFY] [admin submissions API (api/admin/submissions/route.ts)](file:///c:/project/goodbyeedu/src/app/api/admin/submissions/route.ts)
-- `GET`: 교육 요약 목록인 `stats` 쿼리에 `e.active` 컬럼을 포함시켜 반환하도록 갱신합니다.
-
-#### [NEW] [admin employees API (api/admin/employees/route.ts)](file:///c:/project/goodbyeedu/src/app/api/admin/employees/route.ts)
-- 서무가 선택한 과(부서)의 임직원 목록을 조회 및 관리(CRUD)할 수 있는 API를 신설합니다.
-  - `GET`: 특정 `department`에 속한 직원 목록 조회 (`SELECT * FROM employees WHERE department = ? ORDER BY name ASC`)
-  - `POST`: 신규 직원 등록 (성명, 전화번호 뒷자리 4자리 중복 검사)
-  - `PUT`: 기존 직원 정보 수정 (성명, 전화번호 뒷자리)
-  - `DELETE`: 직원 삭제
+#### [MODIFY] [admin employees API (api/admin/employees/route.ts)](file:///c:/project/goodbyeedu/src/app/api/admin/employees/route.ts)
+- **`POST` (직원 추가)**:
+  - 바디에서 `rank`와 `email`을 추가로 받아 들입니다.
+  - `phoneSuffix`가 비어있거나 공백 문자열인 경우, 유효성 검사(숫자 4자리)를 생략하고 데이터베이스에 `null`을 삽입하도록 처리합니다.
+  - `phoneSuffix`가 입력된 경우에만 중복 체크(`SELECT id FROM employees WHERE phone_suffix = ?`) 및 유효성 검사를 실행합니다.
+  - `INSERT INTO employees (name, phone_suffix, department, rank, email) VALUES (?, ?, ?, ?, ?)` 구문으로 실행합니다.
+- **`PUT` (직원 수정)**:
+  - 바디에서 `rank`와 `email`을 추가로 받아 들입니다.
+  - `phoneSuffix`가 비어있거나 공백 문자열인 경우, 데이터베이스에 `null`로 업데이트하도록 처리합니다. (기존 전화번호가 있던 유저의 전화번호가 공백이 되면 `null`로 변경됩니다.)
+  - `phoneSuffix`가 입력된 경우에만 유효성 검사 및 타인 중복 체크를 수행합니다.
+  - `UPDATE employees SET name = ?, phone_suffix = ?, department = ?, rank = ?, email = ? WHERE id = ?` 구문으로 실행합니다.
 
 ---
 
-### 3. 프론트엔드 제출 페이지 수정 ([page.tsx](file:///c:/project/goodbyeedu/src/app/page.tsx)) [MODIFY]
-- 교육 일정을 불러올 때 `/api/educations?activeOnly=true`를 호출하여 **활성화된 교육 일정만 노출**합니다.
+### 3. 프론트엔드 관리자 대시보드 수정 ([admin/page.tsx](file:///c:/project/goodbyeedu/src/app/admin/page.tsx))
 
----
-
-### 4. 프론트엔드 관리자 대시보드 고도화 ([admin/page.tsx](file:///c:/project/goodbyeedu/src/app/admin/page.tsx)) [MODIFY]
-
-#### 활성화/비활성화 기능 적용
-- 각 교육 일정 카드에 활성/비활성 스위치(또는 토글 버튼)를 추가합니다.
-- 비활성화(`active = 0`)된 카드는 **투명도 조절(`opacity-60`), 채도 감쇄(`saturate-50`), 테두리 점선 표시 및 "비활성" 배지** 등을 적용하여 직관적으로 구별되도록 스타일링합니다.
-
-#### 부서 선택Dropdown 및 직원 목록 관리 Modal
-- 대시보드 상단에 서무가 자신의 "과"를 선택할 수 있는 드롭다운 메뉴를 추가합니다 (기본값: **정보통신과**).
-- 부서 선택기 옆에 **"부서 직원 목록 관리"** 버튼을 배치합니다.
-- 버튼 클릭 시 현재 선택된 과의 임직원 명단(CRUD 가능) 모달창을 오픈합니다:
-  - **추가 폼**: 성명, 전화번호 뒷자리 4자리 입력 후 등록.
-  - **목록 테이블**: 부서 내 직원 정보 표기 및 수정/삭제 아이콘 배치.
-  - **수정/삭제 액션**: 인라인 또는 하위 모달 형태로 직원의 이름/전화번호를 편집 및 삭제하고 실시간 동기화합니다.
-
-#### 교육 일정 선택 및 제출/미제출 탭 분리
-- **교육 선택 기능**:
-  - 교육 카드를 클릭하면 `selectedEdId` 상태에 해당 교육 ID가 설정되며, 카드 외곽선에 `border-2 border-brand-primary` 하이라이트와 "선택됨" 표시를 띄웁니다.
-- **하단 상세 제출 목록 영역 변경**:
-  - 선택된 교육 일정의 정보와 두 개의 탭 버튼(**"제출 완료 직원"** / **"미제출 직원"**)을 노출합니다.
-  - **제출 완료 직원 탭**: 선택된 교육 ID와 선택된 부서명으로 필터링된 제출 내역 목록을 보여줍니다. (수동 제출을 허용하므로 DB 명단 이외의 사람도 포함됩니다.)
-  - **미제출 직원 탭**: 해당 부서의 DB 직원 명단 중, 선택된 교육에 대해 수료증을 제출하지 않은 직원의 명단(이름 및 전화번호 뒷자리)만 필터링하여 보여줍니다.
+- **`Employee` 인터페이스 확장**:
+  - `rank?: string;` 및 `email?: string;` 속성 추가.
+- **폼 상태값 신설**:
+  - 신규 등록용: `newEmpRank`, `newEmpEmail`
+  - 정보 수정용: `editEmpRank`, `editEmpEmail`
+- **모달 UI 내 입력 필드 추가 및 속성 제어**:
+  - 직원 정보 등록/수정 폼 내에 **"직급(선택)"** 및 **"이메일(선택)"** 입력 인풋 추가.
+  - **"전화번호 뒷자리"** 인풋에서 `required` 속성 제거. (설명 텍스트에 "선택" 문구 추가)
+  - 정보 수정 모달 오픈 시 기존 직원의 `rank`와 `email` 값을 상태값에 바인딩.
+- **직원 등록/수정 API 전송 데이터 변경**:
+  - `handleAddEmployee` 및 `handleEditEmployee` 함수에서 API 호출 시 `rank`, `email`을 함께 전송하도록 변경.
+  - 전화번호 인풋값이 비어있는 경우 빈 문자열(`""`) 혹은 `null`을 API 전송 값으로 설정하여 API단에서 최종 `null`로 파싱 및 삽입되도록 연동.
+- **직원 목록 테이블 표시 필드 추가**:
+  - 테이블 헤더에 "직급", "이메일" 컬럼 추가.
+  - 직원 정보 행에 `emp.rank` 및 `emp.email` 정보를 표시 (비어있는 경우 `-` 또는 공백 표시).
 
 ---
 
 ## Verification Plan
 
 ### Automated Tests
-- **TypeScript & Build Check**: 변경 후 `npm run build`를 통해 빌드 에러가 없는지 체크합니다.
+- **TypeScript & 빌드 테스트**: 코드 변경 후 `npm run build`를 수행하여 빌드 오류 및 컴파일 타입 오류가 없는지 검증합니다.
 
 ### Manual Verification
-- **활성화/비활성화 테스트**: 임의의 교육을 비활성화한 후 대민 페이지에서 해당 교육이 사라지는지 확인하고, 어드민 카드에서 회색 점선 스타일링이 적용되는지 검증합니다.
-- **직원 목록 CRUD 테스트**: "정보통신과" 직원 모달을 열어 신규 직원을 추가하고, 기존 직원 정보를 수정한 후 제출 페이지에서 해당 정보 입력 시 자동 완성이 동작하는지 검증합니다.
-- **제출/미제출 탭 테스트**: 
-  - 특정 교육을 선택하여 테두리가 강조되는지 확인합니다.
-  - "제출 완료"와 "미제출" 탭을 토글하며, 명단 불일치 없이 정확한 통계가 노출되는지 검증합니다.
+- **데이터베이스 자동 마이그레이션 확인**: 서버 구동 후 DB에 `employees` 스키마가 성공적으로 업데이트되고 기존의 시드 데이터(김부수 등)가 깨지지 않고 그대로 보존되는지 확인합니다.
+- **신규 직원 등록 테스트**:
+  - 이름, 부서만 입력하고 직급, 이메일, 전화번호는 모두 공백으로 남겨둔 채 정상 등록되는지 테스트합니다.
+  - 이름, 부서, 직급, 이메일, 전화번호(4자리 숫자)를 모두 기입하여 정상 등록되는지 테스트합니다.
+- **직원 정보 수정 테스트**:
+  - 기존에 전화번호가 등록되어 있던 직원을 선택하여 전화번호 입력창을 완전히 지우고 "수정완료" 시 DB에 `null`로 적용되는지 검증합니다.
+  - 전화번호가 비어있는 두 명 이상의 직원을 등록/수정하여 UNIQUE 제약조건 충돌 에러 없이 정상 저장되는지 확인합니다 (SQLite NULL UNIQUE의 다중 중복 허용 검증).
+  - 직급 및 이메일 값을 입력/수정하고 대시보드 테이블에 실시간으로 올바르게 동기화되어 나타나는지 확인합니다.

@@ -24,26 +24,38 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { name, phoneSuffix, department } = body;
-    if (!name || !phoneSuffix || !department) {
-      return NextResponse.json({ error: '필수 정보(이름, 전화번호 뒷자리, 부서)가 누락되었습니다.' }, { status: 400 });
-    }
-    if (!/^\d{4}$/.test(phoneSuffix)) {
-      return NextResponse.json({ error: '전화번호 뒷자리는 숫자 4자리여야 합니다.' }, { status: 400 });
+    const { name, phoneSuffix, department, rank, email } = body;
+    if (!name || !department) {
+      return NextResponse.json({ error: '필수 정보(이름, 부서)가 누락되었습니다.' }, { status: 400 });
     }
     
     const db = await getDb();
-    // 중복 체크
-    const existing = await db.get('SELECT id FROM employees WHERE phone_suffix = ?', phoneSuffix);
-    if (existing) {
-      return NextResponse.json({ error: '이미 해당 전화번호 뒷자리로 등록된 직원이 존재합니다.' }, { status: 400 });
+    
+    let sanitizedPhone: string | null = null;
+    if (phoneSuffix && phoneSuffix.trim() !== '') {
+      sanitizedPhone = sanitizeInput(phoneSuffix);
+      if (!/^\d{4}$/.test(sanitizedPhone)) {
+        return NextResponse.json({ error: '전화번호 뒷자리는 숫자 4자리여야 합니다.' }, { status: 400 });
+      }
+      // 중복 체크
+      const existing = await db.get('SELECT id FROM employees WHERE phone_suffix = ?', sanitizedPhone);
+      if (existing) {
+        return NextResponse.json({ error: '이미 해당 전화번호 뒷자리로 등록된 직원이 존재합니다.' }, { status: 400 });
+      }
     }
+    
+    const sanitizedName = sanitizeInput(name);
+    const sanitizedDept = sanitizeInput(department);
+    const sanitizedRank = rank && rank.trim() !== '' ? sanitizeInput(rank) : null;
+    const sanitizedEmail = email && email.trim() !== '' ? sanitizeInput(email) : null;
 
     await db.run(
-      'INSERT INTO employees (name, phone_suffix, department) VALUES (?, ?, ?)',
-      sanitizeInput(name),
-      sanitizeInput(phoneSuffix),
-      sanitizeInput(department)
+      'INSERT INTO employees (name, phone_suffix, department, rank, email) VALUES (?, ?, ?, ?, ?)',
+      sanitizedName,
+      sanitizedPhone,
+      sanitizedDept,
+      sanitizedRank,
+      sanitizedEmail
     );
     return NextResponse.json({ success: true, message: '직원이 성공적으로 추가되었습니다.' });
   } catch (error) {
@@ -55,26 +67,38 @@ export async function POST(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, name, phoneSuffix, department } = body;
-    if (!id || !name || !phoneSuffix || !department) {
+    const { id, name, phoneSuffix, department, rank, email } = body;
+    if (!id || !name || !department) {
       return NextResponse.json({ error: '필수 정보가 누락되었습니다.' }, { status: 400 });
-    }
-    if (!/^\d{4}$/.test(phoneSuffix)) {
-      return NextResponse.json({ error: '전화번호 뒷자리는 숫자 4자리여야 합니다.' }, { status: 400 });
     }
     
     const db = await getDb();
-    // 본인을 제외하고 중복되는 전화번호가 있는지 확인
-    const existing = await db.get('SELECT id FROM employees WHERE phone_suffix = ? AND id != ?', phoneSuffix, id);
-    if (existing) {
-      return NextResponse.json({ error: '이미 해당 전화번호 뒷자리로 등록된 다른 직원이 존재합니다.' }, { status: 400 });
+    
+    let sanitizedPhone: string | null = null;
+    if (phoneSuffix && phoneSuffix.trim() !== '') {
+      sanitizedPhone = sanitizeInput(phoneSuffix);
+      if (!/^\d{4}$/.test(sanitizedPhone)) {
+        return NextResponse.json({ error: '전화번호 뒷자리는 숫자 4자리여야 합니다.' }, { status: 400 });
+      }
+      // 본인을 제외하고 중복되는 전화번호가 있는지 확인
+      const existing = await db.get('SELECT id FROM employees WHERE phone_suffix = ? AND id != ?', sanitizedPhone, id);
+      if (existing) {
+        return NextResponse.json({ error: '이미 해당 전화번호 뒷자리로 등록된 다른 직원이 존재합니다.' }, { status: 400 });
+      }
     }
 
+    const sanitizedName = sanitizeInput(name);
+    const sanitizedDept = sanitizeInput(department);
+    const sanitizedRank = rank && rank.trim() !== '' ? sanitizeInput(rank) : null;
+    const sanitizedEmail = email && email.trim() !== '' ? sanitizeInput(email) : null;
+
     await db.run(
-      'UPDATE employees SET name = ?, phone_suffix = ?, department = ? WHERE id = ?',
-      sanitizeInput(name),
-      sanitizeInput(phoneSuffix),
-      sanitizeInput(department),
+      'UPDATE employees SET name = ?, phone_suffix = ?, department = ?, rank = ?, email = ? WHERE id = ?',
+      sanitizedName,
+      sanitizedPhone,
+      sanitizedDept,
+      sanitizedRank,
+      sanitizedEmail,
       id
     );
     return NextResponse.json({ success: true, message: '직원 정보가 수정되었습니다.' });
