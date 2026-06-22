@@ -577,7 +577,7 @@ export default function AdminDashboard() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
         <div>
           <Link href="/" className="inline-flex items-center gap-1.5 text-xs text-brand-primary font-bold hover:underline mb-2">
-            <ArrowLeft className="w-3.5 h-3.5" /> 대민 제출 페이지로 가기
+            <ArrowLeft className="w-3.5 h-3.5" /> 직원 제출 페이지로 가기
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
