@@ -9,6 +9,7 @@
 1. [1️⃣ 1차 기본 시스템 개발 완료 보고](#1️⃣-1차-기본-시스템-개발-완료-보고)
 2. [2️⃣ 2차 고도화 완료 보고](#2️⃣-2차-고도화-교육-활성화-제어-부서-선택-및-직원-crud-제출미제출-탭-분리-완료-보고)
 3. [3️⃣ 3차 고도화 완료 보고](#3️⃣-3차-고도화-직원-테이블-스키마-고도화-직급-이메일-추가-및-전화번호-nullable-완료-보고)
+4. [4️⃣ 4차 보안 점검 및 GitHub 배포 세팅 완료 보고](#4️⃣-4차-보안-점검-및-github-배포-세팅-완료-보고)
 
 ---
 
@@ -80,3 +81,25 @@
   - **자동 마이그레이션**: 기존 41명의 임직원 데이터 유실 없이 성공적으로 직급(`rank`), 이메일(`email`) 컬럼이 추가되고 전화번호가 `NULL` 허용 스키마로 전환됨을 확인했습니다.
   - **전화번호 공백 업데이트**: 전화번호를 입력하지 않거나(공백) 기존 번호를 지우고 저장 시 DB에 `NULL`로 정상 등록됨을 확인했습니다. 전화번호가 없는 다수의 직원이 있어도 SQLite UNIQUE 오류가 발생하지 않는 것을 확인했습니다.
   - **UI 동기화**: 직급과 이메일 정보가 직원 목록 테이블에 올바르게 연동되어 렌더링되며 수정 시에도 즉시 리프레시되는 것을 확인했습니다.
+
+---
+
+## 4️⃣ 4차 보안 점검 및 GitHub 배포 세팅 완료 보고
+
+### 🛠️ 주요 변경 및 구현 내역
+- **임직원 개인정보 보호를 위한 파일 분리**:
+  - 기존 [db.ts](file:///c:/project/goodbyeedu/src/lib/db.ts)에 하드코딩되었던 실제 직원 41명의 명단을 외부 파일인 [employees.json](file:///c:/project/goodbyeedu/employees.json)으로 분리하여 저장하고, 소스 코드 유출로 인한 개인정보 유출 리스크를 완전히 차단했습니다.
+  - 테스트 및 배포 연동을 위해 가상 예시 데이터를 담은 [employees.example.json](file:///c:/project/goodbyeedu/employees.example.json)과 환경 변수 템플릿인 [.env.example](file:///c:/project/goodbyeedu/.env.example)을 추가로 구성했습니다.
+- **데이터베이스 초기화 및 시딩 로직 연동 ([db.ts](file:///c:/project/goodbyeedu/src/lib/db.ts))**:
+  - 데이터베이스 파일 경로를 환경 변수(`DATABASE_PATH`)를 통해 유연하게 설정할 수 있도록 연동했습니다.
+  - 초기 시드 데이터 삽입 시 로컬의 [employees.json](file:///c:/project/goodbyeedu/employees.json)이 존재하면 우선 적용하되, 존재하지 않으면 [employees.example.json](file:///c:/project/goodbyeedu/employees.example.json)을 대체 로드하여 작동하도록 안전한 Fallback 로직을 탑재했습니다.
+- **보안 규칙 강화 ([.gitignore](file:///c:/project/goodbyeedu/.gitignore))**:
+  - 개인정보 및 환경 정보의 실수에 의한 GitHub 업로드를 미연에 방지하기 위해 `/uploads/`, `*.db`, `/backup/`, `/result/`, `*.xlsx`, `*.csv`, `*.pdf`, `*.hwpx`, `/employees.json`, `.env` 등을 예외 규칙에 철저하게 추가했습니다.
+- **설명서 가독성 최적화 ([README.md](file:///c:/project/goodbyeedu/README.md))**:
+  - 보일러플레이트 기반의 불필요한 설명을 소거하고, 실제 서비스 구동 및 배포에 필요한 가이드(의존성 설치, 환경 변수 설정, 데이터베이스 스키마 마이그레이션 특징 등) 위주로 정리했습니다.
+
+### 🧪 검증 및 테스트 결과
+- **로컬 CLI 빌드 테스트 검증**:
+  - CLI 단에서 `npm run build` 명령을 실행하여 TypeScript 컴파일 검사 및 Next.js 정적 프로덕션 빌드가 에러 없이 원활하게 완료됨을 검증했습니다.
+- **Git 추적 파일(ls-files) 목록 무결성 검증**:
+  - 로컬 Git 추적 파일 목록을 최종 모니터링하여, 민감한 개인정보나 로컬 DB 파일, 수합된 PDF 수료증 등의 유출 파일들이 `.gitignore` 규칙에 의해 완벽하게 차단 및 예외 처리되어 안전하게 배포할 준비가 되었음을 검증했습니다.
